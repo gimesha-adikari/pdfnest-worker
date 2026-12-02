@@ -965,7 +965,7 @@ requires-dist = [
     { name = "pdf2docx", specifier = ">=0.5.13" },
     { name = "pdfplumber", specifier = ">=0.11.10" },
     { name = "pillow", specifier = ">=12.3.0" },
-    { name = "platen-document", git = "https://github.com/gimesha-adikari/platen-document.git?rev=247cf13b06ccdc7d117a1b0c255f1f0c9a38d1c4" },
+    { name = "platen-document", specifier = "==0.1.11" },
     { name = "psutil", specifier = ">=7.2.2" },
     { name = "pydantic", specifier = ">=2.13.4" },
     { name = "pymupdf", specifier = ">=1.28.0" },
@@ -1072,12 +1072,16 @@ wheels = [
 
 [[package]]
 name = "platen-document"
-version = "0.1.10rc1"
-source = { git = "https://github.com/gimesha-adikari/platen-document.git?rev=247cf13b06ccdc7d117a1b0c255f1f0c9a38d1c4#247cf13b06ccdc7d117a1b0c255f1f0c9a38d1c4" }
+version = "0.1.11"
+source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "pdfplumber" },
     { name = "pillow" },
     { name = "pymupdf" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/72/40/aeb4c9bab8ea1d2418f14da7412f78543da65e5b04e43cfb190fa8c5a064/platen_document-0.1.11.tar.gz", hash = "sha256:1798a96157bb4dd101eb7a32b4e1ca4a42215e543895107fc680a5e8403bad0c", size = 131480, upload-time = "2026-12-02T19:42:53.825Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/46/5a/812473dc9bb0a6eb1e721a7771c69141373bceda44e9212c278fb3fa2e3b/platen_document-0.1.11-py3-none-any.whl", hash = "sha256:dd2d9f330eb05105518e423b454e27f9b319f9a6bd780fd463f798960fd4a9f7", size = 102520, upload-time = "2026-12-02T19:42:52.237Z" },
 ]
 
 [[package]]
