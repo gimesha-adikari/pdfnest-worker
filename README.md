@@ -151,6 +151,22 @@ All tool endpoints accept `multipart/form-data`.
 - Temporary files are cleaned up after each request.
 - Some workflows are synchronous; others use Redis‑backed jobs via Dramatiq.
 
+## Third-party licences: PyMuPDF
+
+<!-- OWNER REVIEW: licence wording -->
+
+- This application uses [PyMuPDF](https://pymupdf.readthedocs.io/), which is licensed under AGPL-3.0 or under a commercial licence from Artifex.
+- This worker depends on `platen-document` (the Platen PDF SDK; see `pyproject.toml` and `requirements.txt` for the pinned version).
+- The project's own source code in this repository is licensed under the licence in [LICENSE](./LICENSE).
+- The complete source of the deployed application is available in these public repositories. The releases and commits deployed correspond to the default branches of these repositories:
+
+- [pdfnest](https://github.com/gimesha-adikari/pdfnest) (frontend)
+- [pdfnest-backend](https://github.com/gimesha-adikari/pdfnest-backend) (Go API)
+- [pdfnest-worker](https://github.com/gimesha-adikari/pdfnest-worker) (PDF worker)
+- [platen-document](https://github.com/gimesha-adikari/platen-document) (PDF SDK used by the worker)
+
+<!-- END OWNER REVIEW -->
+
 ## License
 
 This project is licensed under the terms in [LICENSE](./LICENSE).
