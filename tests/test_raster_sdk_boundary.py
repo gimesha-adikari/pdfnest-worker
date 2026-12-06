@@ -382,7 +382,7 @@ def test_actual_visual_validator_preserves_job_cancellation(selected, monkeypatc
     monkeypatch.setattr(validation.fitz, "open", lambda *a: Document())
     def validate():
         return validation.validate_searchable_pdf_artifact("source", "output", result)
-    processor = guard_sdk_processor(lambda: SimpleNamespace(validate=validate)) if selected == "sdk" else SimpleNamespace(validate=validate)
+    processor = guard_sdk_processor(lambda _config=None: SimpleNamespace(validate=validate)) if selected == "sdk" else SimpleNamespace(validate=validate)
     with raster_policy(None, check), pytest.raises(JobCancelledException):
         processor.validate()
     assert calls == []
@@ -409,7 +409,7 @@ def test_installed_page_scoped_preparer_retains_selected_dpi_and_worker_cap(modu
     engine = importlib.import_module("app.core." + module)
     selected = engine._sdk_processor(raster_dpis=(72,))
     scoped = selected._structured_processor.ocr_worker.raster_preparer
-    processor = guard_sdk_processor(lambda: SimpleNamespace(prepare=scoped.prepare))
+    processor = guard_sdk_processor(lambda _config=None: SimpleNamespace(prepare=scoped.prepare))
     with raster_policy(9999), pytest.raises(RasterAdmissionError):
         processor.prepare(page)
     assert calls == []

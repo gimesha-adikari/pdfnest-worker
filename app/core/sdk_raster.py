@@ -1,11 +1,27 @@
 """Fail-closed SDK raster capability boundary for worker consumers."""
 from __future__ import annotations
 
+import dataclasses
 from functools import wraps
 from typing import Any
 
 from app.core.ocr_v2.errors import ConfigurationError, EngineUnavailableError, RasterAdmissionError
 from app.core.ocr_v2.geometry import _raster_context
+
+
+# Every SDK processor the worker builds uses the system Tesseract engine.
+# The worker swaps its hardened subprocess runner into the SDK's system
+# Tesseract adapter (bounded pipe capture, supervised process group), and
+# runtime parity with the internal OCR path depends on that engine. The
+# bundled tesserocr engine (platen-document >= 0.2.0) bypasses both. Config
+# objects ignore PLATEN_DOCUMENT_OCR_ENGINE, so this must be set in code.
+SDK_OCR_ENGINE = "system"
+
+
+def _system_engine_config(sdk: Any, config: Any) -> Any:
+    if config is None:
+        return sdk.EngineConfiguration(ocr_engine=SDK_OCR_ENGINE)
+    return dataclasses.replace(config, ocr_engine=SDK_OCR_ENGINE)
 
 
 class _GuardedProcessor:
@@ -86,7 +102,7 @@ def guard_sdk_processor(
         _compat.run_hardened_subprocess = run_hardened_subprocess
         tesseract.run_hardened_subprocess = run_hardened_subprocess
     try:
-        processor = processor_type() if config is None else processor_type(config)
+        processor = processor_type(_system_engine_config(sdk, config))
     except sdk.ConfigurationError as exc:
         raise ConfigurationError("OCR raster configuration is invalid") from exc
     return _GuardedProcessor(processor, sdk, geometry.raster_policy)
