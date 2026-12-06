@@ -36,6 +36,30 @@ class PdfToMarkdownEngineUnavailableError(RuntimeError):
     """The explicitly selected PDF-to-Markdown engine cannot be loaded."""
 
 
+# Both password errors are raised inside the native child and rebuilt in the
+# parent by class name (this module is listed in native_isolation's
+# _ERROR_MODULES), which calls ``cls(message)``: keep a single-message
+# constructor. Messages are fixed strings and never contain the password.
+# Both are also ``ValueError`` so callers of the former bare ValueError still
+# match.
+PASSWORD_REQUIRED_MESSAGE = "PDF password authentication failed: the PDF is encrypted and no password was given"
+WRONG_PASSWORD_MESSAGE = "PDF password authentication failed: the password was rejected"
+
+
+class PdfToMarkdownPasswordRequiredError(ValueError):
+    """The PDF is encrypted and no password was supplied."""
+
+    def __init__(self, message: str = PASSWORD_REQUIRED_MESSAGE) -> None:
+        super().__init__(message)
+
+
+class PdfToMarkdownWrongPasswordError(ValueError):
+    """The PDF is encrypted and the supplied password was rejected."""
+
+    def __init__(self, message: str = WRONG_PASSWORD_MESSAGE) -> None:
+        super().__init__(message)
+
+
 @dataclass(frozen=True)
 class PdfToMarkdownExecution:
     """The canonical structured result and its one-pass Markdown projection."""
@@ -130,19 +154,56 @@ def configured_pdf_to_markdown_engine(raw: str | None = None) -> str:
     return normalized
 
 
-def _pdf_to_markdown_raster_dpis(pdf_path: str | Path) -> tuple[int, ...] | None:
-    """Reuse the validated page-scoped raster preflight for structured Markdown."""
+def _check_pdf_password(source_path: Path, password: str | None) -> None:
+    """Raise a typed error when an encrypted PDF cannot be opened.
+
+    Unencrypted documents (including owner-password-only PDFs that open
+    without a user password) ignore ``password``.
+    """
+
+    import pymupdf
+
+    with pymupdf.open(str(source_path)) as document:
+        if not document.needs_pass:
+            return
+        if not password:
+            raise PdfToMarkdownPasswordRequiredError()
+        if document.authenticate(password) <= 0:
+            raise PdfToMarkdownWrongPasswordError()
+
+
+def _pdf_to_markdown_raster_dpis(pdf_path: str | Path, password: str | None = None) -> tuple[int, ...] | None:
+    """Reuse the validated page-scoped raster preflight for structured Markdown.
+
+    An encrypted PDF raises :class:`PdfToMarkdownPasswordRequiredError` when no
+    password is given and :class:`PdfToMarkdownWrongPasswordError` when the
+    password is rejected; otherwise the preflight runs on the authenticated
+    document.
+    """
 
     source_path = Path(pdf_path)
     if not source_path.is_file():
         return None
+    _check_pdf_password(source_path, password)
     from app.api.tools.pdf_to_office.converters.word import (
         PDF_TO_WORD_DEFAULT_RASTER_DPI,
         _get_pdf_to_word_raster_dpis,
     )
 
-    raster_dpis = _get_pdf_to_word_raster_dpis(str(source_path))
+    raster_dpis = (
+        _get_pdf_to_word_raster_dpis(str(source_path))
+        if not password
+        else _get_pdf_to_word_raster_dpis(str(source_path), password=password)
+    )
     return raster_dpis if any(dpi != PDF_TO_WORD_DEFAULT_RASTER_DPI for dpi in raster_dpis) else None
+
+
+def _preflight_raster_dpis(pdf_path: str | Path, password: str | None) -> tuple[int, ...] | None:
+    """Call the preflight, passing ``password`` only when one was supplied."""
+
+    if password is None:
+        return _pdf_to_markdown_raster_dpis(pdf_path)
+    return _pdf_to_markdown_raster_dpis(pdf_path, password=password)
 
 
 def _internal_processor(*, raster_dpis: Sequence[int] | None = None) -> Any:
@@ -210,8 +271,15 @@ def _execute_internal(
     routing_policy: str | object | None,
     cancellation_check: CancellationCheck | None,
     page_progress_callback: PageProgressCallback | None,
+    password: str | None = None,
 ) -> PdfToMarkdownExecution:
-    raster_dpis = _pdf_to_markdown_raster_dpis(pdf_path)
+    # The frozen internal processor cannot open encrypted PDFs (it has no
+    # password parameter). Run the preflight without the password so an
+    # encrypted input always fails here with PdfToMarkdownPasswordRequiredError,
+    # including when a password was supplied, instead of failing later as a
+    # generic processing error.
+    del password
+    raster_dpis = _preflight_raster_dpis(pdf_path, None)
     processor = _internal_processor(**({"raster_dpis": raster_dpis} if raster_dpis is not None else {}))
     result = processor.process_document(
         pdf_path,
@@ -236,22 +304,34 @@ def _execute_sdk(
     routing_policy: str | object | None,
     cancellation_check: CancellationCheck | None,
     page_progress_callback: PageProgressCallback | None,
+    password: str | None = None,
 ) -> PdfToMarkdownExecution:
-    raster_dpis = _pdf_to_markdown_raster_dpis(pdf_path)
+    raster_dpis = _preflight_raster_dpis(pdf_path, password)
     processor = _sdk_processor(**({"raster_dpis": raster_dpis} if raster_dpis is not None else {}))
+    from platen_document import PasswordRequired, WrongPassword
+
+    password_kwargs: dict[str, object] = {"password": password} if password is not None else {}
     # Extract once, then render the already-produced canonical result.  Calling
     # to_markdown(result) is intentionally render-only and cannot trigger a
     # second OCR/structured pass.
-    result = processor.extract_document(
-        pdf_path,
-        language=language,
-        language_mode=language_mode,
-        languages=languages,
-        language_usage=language_usage,
-        routing_policy=routing_policy,
-        cancellation_check=cancellation_check,
-        page_progress_callback=page_progress_callback,
-    )
+    try:
+        result = processor.extract_document(
+            pdf_path,
+            language=language,
+            language_mode=language_mode,
+            languages=languages,
+            language_usage=language_usage,
+            routing_policy=routing_policy,
+            cancellation_check=cancellation_check,
+            page_progress_callback=page_progress_callback,
+            **password_kwargs,
+        )
+    # platen_document's typed errors do not survive native isolation (only
+    # classes defined in its _ERROR_MODULES do), so map them to this module's.
+    except PasswordRequired as exc:
+        raise PdfToMarkdownPasswordRequiredError() from exc
+    except WrongPassword as exc:
+        raise PdfToMarkdownWrongPasswordError() from exc
     markdown = processor.to_markdown(result, emit_page_breaks=True)
     return PdfToMarkdownExecution(structured_result=result, markdown=markdown)
 
@@ -266,8 +346,14 @@ def execute_pdf_to_markdown(
     routing_policy: str | object | None = "AUTO",
     cancellation_check: CancellationCheck | None = None,
     page_progress_callback: PageProgressCallback | None = None,
+    password: str | None = None,
 ) -> PdfToMarkdownExecution:
-    """Run PDF-to-Markdown through the explicitly selected implementation."""
+    """Run PDF-to-Markdown through the explicitly selected implementation.
+
+    ``password`` opens an encrypted PDF in SDK mode. Encrypted inputs raise
+    :class:`PdfToMarkdownPasswordRequiredError` (no password, or internal mode,
+    which cannot open encrypted PDFs) or :class:`PdfToMarkdownWrongPasswordError`.
+    """
 
     selected = configured_pdf_to_markdown_engine()
     logger.info("OCR_V2_PDF_TO_MARKDOWN_ENGINE consumer=pdf_to_markdown engine=%s", selected)
@@ -281,6 +367,7 @@ def execute_pdf_to_markdown(
         routing_policy=routing_policy,
         cancellation_check=cancellation_check,
         page_progress_callback=page_progress_callback,
+        password=password,
     )
     return _repair_markdown_projection(execution)
 
@@ -292,6 +379,8 @@ __all__ = [
     "PdfToMarkdownEngineConfigurationError",
     "PdfToMarkdownEngineUnavailableError",
     "PdfToMarkdownExecution",
+    "PdfToMarkdownPasswordRequiredError",
+    "PdfToMarkdownWrongPasswordError",
     "configured_pdf_to_markdown_engine",
     "execute_pdf_to_markdown",
 ]

@@ -152,10 +152,17 @@ def _page_pdf_to_word_raster_dpi(page: Any) -> int:
     return page_dpi
 
 
-def _get_pdf_to_word_raster_dpis(pdf_path: str) -> tuple[int, ...]:
-    """Return the safe target DPI for each structured-OCR PDF page."""
+def _get_pdf_to_word_raster_dpis(pdf_path: str, *, password: str | None = None) -> tuple[int, ...]:
+    """Return the safe target DPI for each structured-OCR PDF page.
+
+    ``password`` is optional and only used for an encrypted document; existing
+    callers that pass none keep the previous behavior. The caller owns any
+    typed password error: a rejected password here is a plain ``ValueError``.
+    """
 
     with fitz.open(pdf_path) as doc:
+        if password is not None and doc.needs_pass and doc.authenticate(password) <= 0:
+            raise ValueError("PDF password authentication failed: the password was rejected")
         return tuple(_page_pdf_to_word_raster_dpi(page) for page in doc)
 
 

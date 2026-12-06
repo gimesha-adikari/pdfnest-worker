@@ -40,6 +40,8 @@ from app.core.document_extraction_engine import (
 from app.core.pdf_to_markdown_engine import (
     PdfToMarkdownEngineConfigurationError,
     PdfToMarkdownEngineUnavailableError,
+    PdfToMarkdownPasswordRequiredError,
+    PdfToMarkdownWrongPasswordError,
 )
 from app.core.ocr_markup_engine import (
     OcrMarkupEngineConfigurationError,
@@ -781,6 +783,13 @@ def _run_structured_document_job(
         update_job(job_id, status=JobState.failed, finished_at=datetime.now(timezone.utc), current_page=None, error="PDF-to-Markdown engine configuration is invalid.", error_code="INVALID_CONFIGURATION", message="PDF-to-Markdown job configuration is invalid")
     except PdfToMarkdownEngineUnavailableError:
         update_job(job_id, status=JobState.failed, finished_at=datetime.now(timezone.utc), current_page=None, error="PDF-to-Markdown engine is unavailable.", error_code="ENGINE_UNAVAILABLE", message="PDF-to-Markdown engine is unavailable")
+    # An encrypted input is a terminal user error, not an engine failure: the
+    # job is not retried (ocr_v2_job has max_retries=0 and this returns
+    # normally) and the input is cleaned up by the finally block as usual.
+    except PdfToMarkdownPasswordRequiredError:
+        update_job(job_id, status=JobState.failed, finished_at=datetime.now(timezone.utc), current_page=None, error="This PDF is password-protected.", error_code="PASSWORD_REQUIRED", message=f"{profile} job requires a PDF password")
+    except PdfToMarkdownWrongPasswordError:
+        update_job(job_id, status=JobState.failed, finished_at=datetime.now(timezone.utc), current_page=None, error="The PDF password was rejected.", error_code="WRONG_PASSWORD", message=f"{profile} job PDF password was rejected")
     except Exception:
         logger.exception("OCR_V2_STRUCTURED_FAILURE job_id=%s profile=%s stage=%s", job_id, profile, stage)
         update_job(job_id, status=JobState.failed, finished_at=datetime.now(timezone.utc), current_page=None, error="Structured document processing failed.", error_code="STRUCTURED_ENGINE_UNAVAILABLE" if stage == "STRUCTURED_PROCESSING" else "ENGINE_FAILURE", message=f"{profile} job failed")
