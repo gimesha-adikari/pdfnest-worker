@@ -965,7 +965,7 @@ requires-dist = [
     { name = "pdf2docx", specifier = ">=0.5.13" },
     { name = "pdfplumber", specifier = ">=0.11.10" },
     { name = "pillow", specifier = ">=12.3.0" },
-    { name = "platen-document", specifier = "==0.2.3" },
+    { name = "platen-document", specifier = "==0.2.4" },
     { name = "psutil", specifier = ">=7.2.2" },
     { name = "pydantic", specifier = ">=2.13.4" },
     { name = "pymupdf", specifier = ">=1.28.0" },
@@ -1072,7 +1072,7 @@ wheels = [
 
 [[package]]
 name = "platen-document"
-version = "0.2.3"
+version = "0.2.4"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "pdfplumber" },
@@ -1081,9 +1081,9 @@ dependencies = [
     { name = "pypdfium2" },
     { name = "tesserocr", marker = "platform_machine != 'ARM64' or sys_platform != 'win32'" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/5e/3e/896ae3bfe020ff0f29d881dc9d1f87393f6a95a62b437d78d27d5b4c1984/platen_document-0.2.3.tar.gz", hash = "sha256:ff1119d4b4ffd01c175c58853b57380280228bee7275dc8f1469716ebe5e287e", size = 6462691, upload-time = "2026-12-09T09:17:01.963Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/44/b5/9426f4619054c3208e8af1f05bf265140ef18baceffc50335d40fdf065c4/platen_document-0.2.4.tar.gz", hash = "sha256:7642592c38f17eaec44060be232245e1a3ec690e75e6f9c06393f192f1a83ce9", size = 6475053, upload-time = "2026-12-09T12:48:17.239Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/1a/7a/1a0df3bc1c3e9b3bb80d5b8a3d12263db4bd3b23693dc2c8fe2944013956/platen_document-0.2.3-py3-none-any.whl", hash = "sha256:77abced3786d11e98d2ee0382772df0790560425c1a6c993767edd5ee6e8a02b", size = 6451528, upload-time = "2026-12-09T09:17:00.187Z" },
+    { url = "https://files.pythonhosted.org/packages/5d/f7/ecc4d97f1156944074237d53fc2d7a7e6efab2008d866dfaa71d0fa678a8/platen_document-0.2.4-py3-none-any.whl", hash = "sha256:9e52f555465d31b06d11f596b41760ea1211c8c1fd2e2a60eb4db8b80e532c64", size = 6457503, upload-time = "2026-12-09T12:48:15.148Z" },
 ]
 
 [[package]]
