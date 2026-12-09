@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import json
+import re
+from collections import Counter
 import logging
 import hashlib
 import os
@@ -644,6 +646,53 @@ def _run_searchable_pdf_job(
         cleanup_paths(*local_inputs, source_pdf, output_pdf)
 
 
+_DIAGNOSTIC_CODE_PATTERN = re.compile(r"[A-Z][A-Z0-9_]{0,63}")
+_DIAGNOSTIC_MAX_FAILED_PAGES = 100
+
+
+def _diagnostic_code(value: object) -> str:
+    """Return a fixed engine code, never free text from the document."""
+    text = str(getattr(value, "value", value))
+    return text if _DIAGNOSTIC_CODE_PATTERN.fullmatch(text) else "OTHER"
+
+
+def _log_structured_validation_failure(job_id: str, profile: str, result: object) -> None:
+    """Log why a structured result failed the actor's acceptance check.
+
+    Only codes, counts and page indexes are logged: no document text, file
+    names or storage keys. The log must never change the job outcome.
+    """
+    try:
+        pages = list(getattr(result, "pages", ()) or ())
+        validation = getattr(result, "validation", None) or {}
+        status_counts = Counter(_diagnostic_code(getattr(page, "status", None)) for page in pages)
+        failed_pages = [
+            getattr(page, "page_index", None)
+            for page in pages
+            if getattr(page, "status", None) not in {"SUCCESS", "BLANK"}
+        ]
+        issues = list(validation.get("issues", ()) or ()) + list(validation.get("errors", ()) or ())
+        issue_codes = Counter(
+            _diagnostic_code(issue.get("code") if isinstance(issue, dict) else issue) for issue in issues
+        )
+        engine = "sdk" if type(result).__module__.startswith("platen_document") else "internal"
+        logger.warning(
+            "OCR_V2_STRUCTURED_VALIDATION_FAILED job_id=%s profile=%s engine=%s page_count=%d "
+            "status_counts=%s failed_pages=%s failed_page_count=%d validation_valid=%s issue_codes=%s",
+            job_id,
+            profile,
+            engine,
+            len(pages),
+            dict(sorted(status_counts.items())),
+            failed_pages[:_DIAGNOSTIC_MAX_FAILED_PAGES],
+            len(failed_pages),
+            bool(validation.get("valid")),
+            dict(sorted(issue_codes.items())),
+        )
+    except Exception:
+        logger.warning("OCR_V2_STRUCTURED_VALIDATION_FAILED job_id=%s profile=%s diagnostics_unavailable=true", job_id, profile)
+
+
 def _run_structured_document_job(
     job_id: str,
     source_key: str,
@@ -769,6 +818,7 @@ def _run_structured_document_job(
                 message=f"{profile} job completed",
             )
         else:
+            _log_structured_validation_failure(job_id, profile, result)
             update_job(job_id, status=JobState.failed, finished_at=datetime.now(timezone.utc), progress=100, total_pages=len(result.pages), completed_pages=sum(page.status in {"SUCCESS", "BLANK"} for page in result.pages), failed_pages=[page.page_index for page in result.pages if page.status not in {"SUCCESS", "BLANK"}], current_page=None, page_statuses=page_statuses, warnings=list(result.warnings), error="Structured document result did not pass validation.", error_code="STRUCTURED_OUTPUT_INVALID", result={"artifact_key": result_key, "artifact_name": f"{Path(source_name or 'document').stem}.json", "artifact_content_type": "application/json"}, message=f"{profile} validation failed")
     except (RasterAdmissionError, ConfigurationError) as exc:
         _record_raster_failure(job_id, exc)
