@@ -1,7 +1,10 @@
 """Page warnings from the SDK are opaque strings to the structured job.
 
 platen-document 0.2.4 adds the count-only page warning
-``LOW_CONFIDENCE_OCR_LINES_DROPPED:<count>:<page>`` (validation stays valid).
+``LOW_CONFIDENCE_OCR_LINES_DROPPED:<count>:<page>`` and 0.2.5 adds the ruled-table
+warnings ``RULED_TABLES_RECOGNIZED:<n>:<page>``,
+``RULED_TABLE_CANDIDATES_LEFT_AS_TEXT:<n>:<page>`` and
+``RULED_TABLE_DETECTION_LIMITED:<n>:<page>`` (validation stays valid).
 The actor only gates on ``validation["valid"]`` and page status, so a warning
 must neither turn a valid result into STRUCTURED_OUTPUT_INVALID nor break the
 result serialization or the native IPC round trip.
@@ -25,9 +28,20 @@ from tests.test_structured_validation_diagnostics import (
 )
 
 LOW_CONFIDENCE_WARNING = "LOW_CONFIDENCE_OCR_LINES_DROPPED:3:0"
+RULED_RECOGNIZED_WARNING = "RULED_TABLES_RECOGNIZED:2:0"
+RULED_LEFT_AS_TEXT_WARNING = "RULED_TABLE_CANDIDATES_LEFT_AS_TEXT:1:0"
+RULED_LIMITED_WARNING = "RULED_TABLE_DETECTION_LIMITED:1:0"
+RULED_WARNINGS = (RULED_RECOGNIZED_WARNING, RULED_LEFT_AS_TEXT_WARNING, RULED_LIMITED_WARNING)
+WARNING_CASES = [
+    pytest.param((LOW_CONFIDENCE_WARNING,), id="low-confidence"),
+    pytest.param((RULED_RECOGNIZED_WARNING,), id="ruled-recognized"),
+    pytest.param((RULED_LEFT_AS_TEXT_WARNING,), id="ruled-left-as-text"),
+    pytest.param((RULED_LIMITED_WARNING,), id="ruled-limited"),
+    pytest.param(RULED_WARNINGS, id="all-ruled"),
+]
 
 
-def _valid_result_with_warning() -> object:
+def _valid_result_with_warning(warnings: tuple[str, ...] = (LOW_CONFIDENCE_WARNING,)) -> object:
     sdk = pytest.importorskip("platen_document.engine.structured")
     element = sdk.StructuredElement(
         element_id="p0-e0",
@@ -45,7 +59,7 @@ def _valid_result_with_warning() -> object:
         (element,),
         (element.element_id,),
         ("STRUCTURED_DOCUMENT",),
-        (LOW_CONFIDENCE_WARNING,),
+        warnings,
     )
     return sdk.StructuredDocumentResult(
         schema_version="1",
@@ -55,13 +69,16 @@ def _valid_result_with_warning() -> object:
         pages=(page,),
         capabilities=("STRUCTURED_DOCUMENT",),
         available_capabilities=("STRUCTURED_DOCUMENT",),
-        warnings=(LOW_CONFIDENCE_WARNING,),
+        warnings=warnings,
         validation={"valid": True, "issues": []},
     )
 
 
-def test_low_confidence_warning_keeps_the_job_succeeded(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    result = _valid_result_with_warning()
+@pytest.mark.parametrize("warnings", WARNING_CASES)
+def test_sdk_warning_keeps_the_job_succeeded(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, warnings: tuple[str, ...]
+) -> None:
+    result = _valid_result_with_warning(warnings)
 
     def fake_execute(_path: object, **kwargs: object) -> engine.PdfToMarkdownExecution:
         kwargs["page_progress_callback"](1, 1, result.pages[0])
@@ -75,20 +92,21 @@ def test_low_confidence_warning_keeps_the_job_succeeded(monkeypatch: pytest.Monk
     _run_markdown_job()
 
     progress = next(update for update in updates if "current_page" in update and update.get("message", "").endswith("1/1"))
-    assert progress["warnings"] == [LOW_CONFIDENCE_WARNING]
+    assert progress["warnings"] == list(warnings)
     final = updates[-1]
     assert final["status"] == JobState.succeeded
     assert "error_code" not in final
-    assert final["warnings"] == [LOW_CONFIDENCE_WARNING]
+    assert final["warnings"] == list(warnings)
     assert uploads == [f"jobs/ocr_v2/structured/pdf_markdown_v2/{JOB_ID}.json"]
 
 
-def test_low_confidence_warning_survives_serialization_and_native_ipc() -> None:
-    result = _valid_result_with_warning()
+@pytest.mark.parametrize("warnings", WARNING_CASES)
+def test_sdk_warning_survives_serialization_and_native_ipc(warnings: tuple[str, ...]) -> None:
+    result = _valid_result_with_warning(warnings)
 
     payload = json.loads(json.dumps(result.to_dict(), ensure_ascii=False))
-    assert payload["warnings"] == [LOW_CONFIDENCE_WARNING]
-    assert payload["pages"][0]["warnings"] == [LOW_CONFIDENCE_WARNING]
+    assert payload["warnings"] == list(warnings)
+    assert payload["pages"][0]["warnings"] == list(warnings)
 
     # The parent rebuilds the child's result from an allow-listed type table.
     frame = json.loads(json.dumps(native_isolation.encode(engine.PdfToMarkdownExecution(result, "ok"))))
