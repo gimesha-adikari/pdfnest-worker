@@ -72,6 +72,16 @@ VECTORS = [
 ]
 
 
+def expected_sdk_version():
+    """The pinned release, derived from pyproject.toml (never hard-coded)."""
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+    try:
+        import sdk_pin_contract
+    finally:
+        sys.path.pop(0)
+    return sdk_pin_contract.expected_version((Path(__file__).resolve().parents[1] / "pyproject.toml").read_text())
+
+
 def installed_sdk():
     """Fail, rather than skip, on shared, editable or source SDK imports."""
     import platen_document
@@ -79,7 +89,7 @@ def installed_sdk():
     assert sys.prefix != sys.base_prefix, "a disposable virtualenv is required"
     assert Path(os.environ["F11_INSTALLED_ENV_ROOT"]).resolve() == Path(sys.prefix).resolve()
     distribution = importlib.metadata.distribution("platen-document")
-    assert distribution.version == "0.1.10rc1"
+    assert distribution.version == expected_sdk_version()
     expected = Path(sysconfig.get_path("purelib")) / "platen_document/__init__.py"
     assert Path(platen_document.__file__).resolve() == expected.resolve()
     assert expected.resolve().is_relative_to(Path(sys.prefix).resolve())
@@ -136,7 +146,7 @@ def test_installed_sdk_rejects_editable_metadata(monkeypatch):
     installed_sdk()
     distribution = importlib.metadata.distribution("platen-document")
     monkeypatch.setattr(importlib.metadata, "distribution", lambda name: SimpleNamespace(
-        version="0.1.10rc1", locate_file=distribution.locate_file,
+        version=distribution.version, locate_file=distribution.locate_file,
         read_text=lambda name: '{"dir_info": {"editable": true}}',
     ))
     with pytest.raises(AssertionError, match="source/editable"):
