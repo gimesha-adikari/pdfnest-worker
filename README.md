@@ -61,6 +61,15 @@ The worker exposes health endpoints at `/health`, `/health/live`, and `/health/r
 - `PORT`
 - `REDIS_URL`
 - `ALLOWED_ORIGINS`
+- `NATIVE_SLOTS` – isolated native operations (OCR, extraction, editor,
+  conversion) that may run at once in one container, 1–8 (default 1). Each
+  can use up to 1 GiB plus its Tesseract processes.
+- `NATIVE_PAGE_WORKERS` – pages one isolated operation OCRs at once, 1–8
+  (default 1). Total CPU stays the same; wall time drops when spare vCPUs
+  exist (6 scanned pages: 12.3 s at 1, 6.9 s at 2, 5.0 s at 4).
+- `DRAMATIQ_PROCESSES` / `DRAMATIQ_THREADS` – actor image only (default 1
+  each). Set `DRAMATIQ_THREADS` to `NATIVE_SLOTS` so queued jobs can use
+  every slot.
 - `OCR_TEXT_ENGINE` – OCR Text V2 execution selector (`internal` by default;
   `sdk` is an explicit opt-in when the independently installed
   `platen-document` package is available).

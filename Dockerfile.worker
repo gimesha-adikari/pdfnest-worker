@@ -54,4 +54,6 @@ USER appuser
 
 ENV PDFNEST_ACTOR=true
 
-CMD ["dramatiq", "app.jobs.actors", "--processes", "1", "--threads", "1"]
+# Native work runs in isolated child processes, so actor threads mostly wait;
+# pair DRAMATIQ_THREADS with NATIVE_SLOTS. exec keeps dramatiq as PID 1.
+CMD ["sh", "-c", "exec dramatiq app.jobs.actors --processes \"${DRAMATIQ_PROCESSES:-1}\" --threads \"${DRAMATIQ_THREADS:-1}\""]
