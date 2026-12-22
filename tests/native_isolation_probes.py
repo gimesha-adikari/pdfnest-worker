@@ -45,4 +45,6 @@ def probe(directory, mode, **kwargs):
     if mode == 'flood':
         print('x' * (128 * 1024), flush=True)
     return {'pid': os.getpid(), 'memory': CHILD_MEMORY, 'cpu': CHILD_CPU,
-            'omp_thread_limit': os.getenv('OMP_THREAD_LIMIT')}
+            'omp_thread_limit': os.getenv('OMP_THREAD_LIMIT'),
+            'ocr_page_workers': os.getenv('OCR_PAGE_WORKERS'),
+            'tesseract_capacity': os.getenv('GLOBAL_TESSERACT_CAPACITY')}

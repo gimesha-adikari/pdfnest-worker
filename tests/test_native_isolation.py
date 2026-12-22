@@ -481,3 +481,17 @@ def test_native_child_enforces_openmp_limit(child_probe, monkeypatch, tmp_path):
     report = operations.inspect_pdf(tmp_path, "valid")
     assert report["omp_thread_limit"] == "1"
     assert os.environ["OMP_THREAD_LIMIT"] == "8"
+
+
+def test_native_child_page_workers_default_to_one(child_probe, monkeypatch, tmp_path):
+    monkeypatch.delenv("NATIVE_PAGE_WORKERS", raising=False)
+    report = operations.inspect_pdf(tmp_path, "valid")
+    assert (report["ocr_page_workers"], report["tesseract_capacity"]) == ("1", "1")
+
+
+def test_native_child_receives_configured_page_workers(child_probe, monkeypatch, tmp_path):
+    monkeypatch.setenv("NATIVE_PAGE_WORKERS", "3")
+    report = operations.inspect_pdf(tmp_path, "valid")
+    # One knob sizes both the page pool and the Tesseract semaphore, so the
+    # pool can never be starved by a smaller process cap.
+    assert (report["ocr_page_workers"], report["tesseract_capacity"]) == ("3", "3")

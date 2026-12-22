@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import dataclasses
+import os
 from functools import wraps
 from typing import Any
 
@@ -18,10 +19,22 @@ from app.core.ocr_v2.geometry import _raster_context
 SDK_OCR_ENGINE = "system"
 
 
+def _page_workers() -> int:
+    """Pages to OCR at once: the parent sizes this per isolated child.
+
+    Outside a child nothing bounds the Tesseract processes, so stay serial.
+    """
+    from app.core.native_isolation import IN_CHILD
+    if not IN_CHILD:
+        return 1
+    return max(1, int(os.environ.get("OCR_PAGE_WORKERS", "1")))
+
+
 def _system_engine_config(sdk: Any, config: Any) -> Any:
+    settings = {"ocr_engine": SDK_OCR_ENGINE, "max_parallel_pages": _page_workers()}
     if config is None:
-        return sdk.EngineConfiguration(ocr_engine=SDK_OCR_ENGINE)
-    return dataclasses.replace(config, ocr_engine=SDK_OCR_ENGINE)
+        return sdk.EngineConfiguration(**settings)
+    return dataclasses.replace(config, **settings)
 
 
 class _GuardedProcessor:

@@ -34,6 +34,24 @@ CHILD_CPU = 180
 CHILD_WALL = 300
 CHILD_FILES = 64 * 1024 * 1024
 IN_CHILD = False
+# Isolated children per container (shared flock slots) and pages one child
+# OCRs at once. Every slot can use CHILD_MEMORY plus one Tesseract process
+# per page worker, so size both against the container's memory and vCPUs.
+MAX_NATIVE_CONCURRENCY = 8
+
+
+def _concurrency_setting(name):
+    raw = os.environ.get(name, '').strip()
+    if not raw:
+        return 1
+    if not (raw.isascii() and raw.isdigit()) or not 1 <= int(raw) <= MAX_NATIVE_CONCURRENCY:
+        raise ValueError(f'{name} must be an integer from 1 to {MAX_NATIVE_CONCURRENCY}')
+    return int(raw)
+
+
+def configured_native_concurrency():
+    """Return (NATIVE_SLOTS, NATIVE_PAGE_WORKERS); both default to 1."""
+    return _concurrency_setting('NATIVE_SLOTS'), _concurrency_setting('NATIVE_PAGE_WORKERS')
 
 _TYPE_MODULES = (
     'app.core.ocr_v2.contracts', 'app.core.ocr_v2.structured',
@@ -220,12 +238,13 @@ def _capacity(check, timeout):
     info = root.lstat()
     if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o077:
         raise RuntimeError('Unsafe native capacity directory')
+    slots, _ = configured_native_concurrency()
     deadline = time.monotonic() + timeout
     descriptor = None
     try:
         while descriptor is None:
             check()
-            for index in range(1):
+            for index in range(slots):
                 fd = os.open(root / str(index), os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
                 try:
                     fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -307,10 +326,12 @@ def execute(operation, *args, **kwargs):
                             raise ValueError('Invalid native callback')
                         callback(*decode(event['args']))
                         event_path.unlink()  # Acknowledges validation/progress before continuation.
+                _, page_workers = configured_native_concurrency()
                 env = os.environ.copy()
                 env.update(TMPDIR=str(scratch), TMP=str(scratch), TEMP=str(scratch),
                            OPENBLAS_NUM_THREADS='1', OMP_NUM_THREADS='1',
-                           OCR_PAGE_WORKERS='1', GLOBAL_TESSERACT_CAPACITY='1')
+                           OCR_PAGE_WORKERS=str(page_workers),
+                           GLOBAL_TESSERACT_CAPACITY=str(page_workers))
                 env['PYTHONPATH'] = str(Path(__file__).resolve().parents[2])
                 try:
                     completed = domain.run(

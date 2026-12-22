@@ -71,6 +71,8 @@ def validate_runtime_config() -> None:
     configured_studio_markup_region_ocr_engine()
     configured_legacy_editor_ocr_engine()
     configured_legacy_markup_ocr_engine()
+    from app.core.native_isolation import configured_native_concurrency
+    configured_native_concurrency()
     if not is_managed_environment():
         return
 
